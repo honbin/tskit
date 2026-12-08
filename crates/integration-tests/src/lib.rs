@@ -13,21 +13,21 @@ use std::process::{Command, Output, Stdio};
 
 /// Absolute path to a built tool binary.
 ///
-/// Derived from this test executable's own location (`<target>/<profile>/deps/…`)
-/// rather than a guessed path, so it follows `--target-dir` / `CARGO_TARGET_DIR`
-/// and any profile directory.
+/// Derived from this test executable's own location rather than a guessed path,
+/// so it follows `--target-dir` / `CARGO_TARGET_DIR` and any profile directory.
+/// The binaries sit in `<target>/<profile>`, and the test executable somewhere
+/// below it: `deps/` before Cargo 1.100, `build/<pkg>/<hash>/out/` since. Its
+/// nearest ancestor holding the binary is taken, so either layout works.
 pub fn bin(name: &str) -> PathBuf {
-    let mut dir = std::env::current_exe().expect("test executable path");
-    dir.pop(); // drop the test binary's file name -> .../deps
-    if dir.ends_with("deps") {
-        dir.pop(); // .../deps -> .../<profile>
-    }
-    let path = dir.join(name);
-    assert!(
-        path.exists(),
-        "{name} not built at {path:?}; run the whole-workspace `cargo test`"
-    );
-    path
+    let exe = std::env::current_exe().expect("test executable path");
+    let found = exe
+        .ancestors()
+        .skip(1)
+        .map(|dir| dir.join(name))
+        .find(|path| path.is_file());
+    found.unwrap_or_else(|| {
+        panic!("{name} not built above {exe:?}; run the whole-workspace `cargo test`")
+    })
 }
 
 /// Absolute path to a file under `tests/fixtures/`.
